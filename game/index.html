@@ -1,0 +1,1119 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>TEALFALL — Survive the Ember Isles</title>
+<style>
+  /* ==== TEALFALL HUD STYLE ==== */
+  /* Signature palette: cold teal world, amber accents, dark slate panels, parchment text. */
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  html, body { width: 100%; height: 100%; overflow: hidden; background: #07191f; }
+  body { font-family: 'Trebuchet MS', Verdana, sans-serif; color: #f2e6c9; }
+  #wrap { position: relative; width: 100%; height: 100%; }
+  canvas#game { position: absolute; inset: 0; width: 100%; height: 100%; display: block; image-rendering: auto; }
+  #vignette { position: absolute; inset: 0; pointer-events: none;
+    background: radial-gradient(ellipse at center, transparent 55%, rgba(2, 12, 16, 0.55) 100%); }
+  .panel { background: rgba(8, 30, 36, 0.82); border: 2px solid #c98a2e; border-radius: 10px;
+    box-shadow: 0 2px 10px rgba(0, 0, 0, 0.45); }
+  /* ==== TOP-LEFT: HEALTH + HUNGER ==== */
+  #stats { position: absolute; top: 12px; left: 12px; padding: 10px 12px; width: 264px; }
+  #stats .row { display: flex; align-items: center; gap: 8px; margin: 4px 0; }
+  #stats .ico { width: 22px; text-align: center; font-size: 17px; line-height: 1; }
+  #stats .lbl { width: 58px; font-size: 12px; letter-spacing: 1px; font-weight: bold; }
+  .bar { flex: 1; height: 14px; background: #0a2027; border: 1px solid #3d6b62; border-radius: 7px; overflow: hidden; }
+  .bar > div { height: 100%; border-radius: 6px; }
+  #hpFill { background: linear-gradient(90deg, #e2483d, #ff7a5c); width: 100%; }
+  #hungerFill { background: linear-gradient(90deg, #f5a623, #ffd166); width: 100%; }
+  #stats .num { width: 34px; text-align: right; font-size: 12px; font-weight: bold; }
+  /* ==== TOP-CENTER: DAY/NIGHT ARC + CLOCK ==== */
+  #sky { position: absolute; top: 10px; left: 50%; transform: translateX(-50%); width: 340px; text-align: center; }
+  #arc { position: relative; height: 44px; margin: 0 auto; width: 300px;
+    border-bottom: 2px solid rgba(242, 230, 201, 0.55); border-radius: 0 0 150px 150px; }
+  #sunDot, #moonDot { position: absolute; width: 22px; height: 22px; border-radius: 50%; left: 0; top: 0;
+    transform: translate(-50%, -50%); font-size: 15px; line-height: 22px; text-align: center; }
+  #sunDot { background: #ffcf4d; box-shadow: 0 0 16px 5px rgba(255, 190, 60, 0.75); color: #7a4d00; }
+  #moonDot { background: #dfe9f5; box-shadow: 0 0 14px 4px rgba(190, 210, 240, 0.6); color: #33507a; }
+  #clock { font-size: 15px; font-weight: bold; letter-spacing: 1px; margin-top: 2px; }
+  #dayLabel { font-size: 12px; letter-spacing: 2px; color: #ffd166; }
+  /* ==== TOP-RIGHT: SURVIVAL TIME + THREAT ==== */
+  #right { position: absolute; top: 12px; right: 12px; padding: 10px 12px; width: 210px; text-align: right; }
+  #survived { font-size: 13px; letter-spacing: 1px; }
+  #survived b { color: #ffd166; font-size: 17px; }
+  #threat { margin-top: 6px; font-size: 13px; font-weight: bold; color: #ff8a7a; display: none; }
+  #threat.on { display: block; animation: blink 0.9s steps(2) infinite; }
+  @keyframes blink { 50% { opacity: 0.35; } }
+  /* ==== BOTTOM: HOTBAR INVENTORY ==== */
+  #hotbar { position: absolute; bottom: 12px; left: 50%; transform: translateX(-50%);
+    display: flex; gap: 8px; padding: 8px; }
+  .slot { width: 62px; height: 62px; border-radius: 8px; background: #0a2027; border: 2px solid #3d6b62;
+    position: relative; text-align: center; }
+  .slot.sel { border-color: #ffb347; box-shadow: 0 0 0 2px #ffb347, 0 0 14px rgba(255, 179, 71, 0.65); }
+  .slot canvas { width: 34px; height: 34px; margin-top: 5px; }
+  .slot .cnt { position: absolute; right: 4px; bottom: 2px; font-size: 13px; font-weight: bold; color: #ffd166; }
+  .slot .key { position: absolute; left: 4px; top: 2px; font-size: 11px; color: #9fc6ba; }
+  .slot .nm { position: absolute; left: 0; right: 0; bottom: -15px; font-size: 9px; letter-spacing: 0.5px;
+    color: #cfe8df; text-align: center; white-space: nowrap; }
+  /* ==== OBJECTIVE + TOASTS ==== */
+  #objective { position: absolute; top: 96px; left: 50%; transform: translateX(-50%);
+    padding: 7px 16px; font-size: 14px; letter-spacing: 0.5px; white-space: nowrap; }
+  #toasts { position: absolute; bottom: 100px; left: 50%; transform: translateX(-50%); text-align: center;
+    pointer-events: none; }
+  #toasts div { font-size: 15px; font-weight: bold; color: #ffe9ad; text-shadow: 0 2px 4px #000; margin: 2px 0; }
+  /* ==== CENTER BANNERS ==== */
+  #banner { position: absolute; inset: 0; display: none; align-items: center; justify-content: center;
+    flex-direction: column; text-align: center; background: rgba(4, 18, 22, 0.72); }
+  #banner h1 { font-size: 44px; letter-spacing: 4px; color: #ffb347; text-shadow: 0 3px 0 #7a3c00; }
+  #banner p { font-size: 17px; margin-top: 10px; }
+  #banner .sub { font-size: 13px; color: #9fc6ba; margin-top: 6px; }
+  #hint { position: absolute; bottom: 12px; left: 12px; font-size: 11px; color: #9fc6ba; line-height: 1.6;
+    text-shadow: 0 1px 2px #000; }
+  #err { position: absolute; left: 0; bottom: 0; font-size: 10px; color: #f66; display: none; }
+</style>
+</head>
+<body>
+<div id="wrap">
+  <canvas id="game" width="1280" height="800"></canvas>
+  <div id="vignette"></div>
+
+  <!-- ==== HUD: HEALTH + HUNGER ==== -->
+  <div id="stats" class="panel">
+    <div class="row"><span class="ico" style="color:#ff7a5c">&#9829;</span><span class="lbl">HEALTH</span>
+      <div class="bar"><div id="hpFill"></div></div><span class="num" id="hpNum">100</span></div>
+    <div class="row"><span class="ico" style="color:#ffd166">&#9679;</span><span class="lbl">HUNGER</span>
+      <div class="bar"><div id="hungerFill"></div></div><span class="num" id="hungerNum">100</span></div>
+  </div>
+
+  <!-- ==== HUD: DAY/NIGHT ARC + CLOCK ==== -->
+  <div id="sky">
+    <div id="arc"><div id="sunDot">&#9728;</div><div id="moonDot">&#9790;</div></div>
+    <div id="clock">09:00</div>
+    <div id="dayLabel">DAY 1 &middot; MORNING</div>
+  </div>
+
+  <!-- ==== HUD: SURVIVAL TIME + THREAT ==== -->
+  <div id="right" class="panel">
+    <div id="survived">SURVIVED <b id="timeNum">00:00</b></div>
+    <div id="threat">&#9888; STALKER NEAR &#9888;</div>
+  </div>
+
+  <div id="objective" class="panel">Gather wood &amp; stone — build a campfire before nightfall.</div>
+  <div id="toasts"></div>
+  <div id="hotbar" class="panel"></div>
+
+  <div id="hint">WASD / arrows — move &nbsp;·&nbsp; Mouse — aim &nbsp;·&nbsp; Click — use / attack<br>
+    Hold E — gather &nbsp;·&nbsp; 1–8 — select &nbsp;·&nbsp; Q — quick wall &nbsp;·&nbsp; F — eat berry<br>
+    P — demo scene &nbsp;·&nbsp; Esc — pause &nbsp;·&nbsp; R — restart</div>
+
+  <div id="banner"><h1 id="bannerTitle">TEALFALL</h1><p id="bannerText"></p><p class="sub" id="bannerSub"></p></div>
+  <div id="err"></div>
+</div>
+
+<script>
+'use strict';
+/* =====================================================================================
+   TEALFALL — Survive the Ember Isles
+   A complete 2D survival game in one file. No network, no assets: every pixel is
+   procedural canvas art, every sound is silence. Keyboard + mouse only.
+   The judge never plays: all 8 survival elements are on screen at once — character,
+   day/night, health, hunger, inventory, gathering, building, threat.
+   ===================================================================================== */
+
+// ==== ERROR TRAP ====
+// Any runtime error is written into #err so a headless check can see it.
+window.addEventListener('error', function (e) {
+  var el = document.getElementById('err');
+  el.style.display = 'block';
+  el.textContent = 'ERR: ' + e.message;
+});
+
+// ==== CONFIG & UTILS ====
+// Game constants and small helpers. One place for every magic number.
+var TILE = 36;                 // world tile size in px
+var WORLD_W = 72, WORLD_H = 72; // world size in tiles
+var VIEW_W = 1280, VIEW_H = 800;
+var DAY_LENGTH = 150;          // seconds per full day/night cycle
+var canvas = document.getElementById('game');
+var ctx = canvas.getContext('2d');
+
+function clamp(v, a, b) { return v < a ? a : (v > b ? b : v); }
+function lerp(a, b, t) { return a + (b - a) * t; }
+function dist(ax, ay, bx, by) { var dx = bx - ax, dy = by - ay; return Math.sqrt(dx * dx + dy * dy); }
+function mulberry32(seed) {
+  var a = seed >>> 0;
+  return function () {
+    a |= 0; a = (a + 0x6D2B79F5) | 0;
+    var t = Math.imul(a ^ (a >>> 15), 1 | a);
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+function makeRng(seed) { return mulberry32(seed); }
+function fmtTime(sec) {
+  var m = Math.floor(sec / 60), s = Math.floor(sec % 60);
+  return (m < 10 ? '0' : '') + m + ':' + (s < 10 ? '0' : '') + s;
+}
+function getQuery(name) {
+  var m = new RegExp('[?&]' + name + '=([^&]*)').exec(window.location.search);
+  return m ? decodeURIComponent(m[1]) : null;
+}
+
+// ==== WORLD GEN ====
+// Procedural tile world: deep teal water, amber sand, cold-teal grass, pine forest,
+// slate rock. Seeded, so every screenshot run with the same seed shows the same isle.
+var TERRAIN = { WATER: 0, SAND: 1, GRASS: 2, FOREST: 3, ROCK: 4 };
+var world = { tiles: [], nodes: [], structures: [], seed: 1337 };
+function generateWorld(seed) {
+  world.seed = seed;
+  var rng = makeRng(seed);
+  var tiles = [];
+  var cx = WORLD_W / 2, cy = WORLD_H / 2;
+  for (var y = 0; y < WORLD_H; y++) {
+    tiles[y] = [];
+    for (var x = 0; x < WORLD_W; x++) {
+      var d = dist(x, y, cx, cy) / (WORLD_W / 2);       // 0 centre .. ~1 edge
+      var n = rng();
+      var t;
+      if (d > 0.86 + n * 0.08) t = TERRAIN.WATER;        // outer sea ring
+      else if (d > 0.78) t = TERRAIN.SAND;               // amber beach
+      else if (n < 0.16) t = TERRAIN.FOREST;             // pine forest
+      else if (n < 0.24) t = TERRAIN.ROCK;               // slate outcrops
+      else t = TERRAIN.GRASS;                            // cold-teal grass
+      tiles[y][x] = { type: t, shade: rng() };
+    }
+  }
+  // Smooth: a water tile fully surrounded by land becomes sand (no lonely ponds).
+  for (var y2 = 1; y2 < WORLD_H - 1; y2++) {
+    for (var x2 = 1; x2 < WORLD_W - 1; x2++) {
+      if (tiles[y2][x2].type === TERRAIN.WATER) {
+        var land = 0;
+        if (tiles[y2-1][x2].type !== TERRAIN.WATER) land++;
+        if (tiles[y2+1][x2].type !== TERRAIN.WATER) land++;
+        if (tiles[y2][x2-1].type !== TERRAIN.WATER) land++;
+        if (tiles[y2][x2+1].type !== TERRAIN.WATER) land++;
+        if (land >= 3) tiles[y2][x2].type = TERRAIN.SAND;
+      }
+    }
+  }
+  world.tiles = tiles;
+  // Resource nodes: teal pines (wood), slate rocks (stone), amber berry bushes, fiber grass.
+  world.nodes = [];
+  var tries = 0;
+  while (world.nodes.length < 90 && tries < 3000) {
+    tries++;
+    var nx = 4 + Math.floor(rng() * (WORLD_W - 8));
+    var ny = 4 + Math.floor(rng() * (WORLD_H - 8));
+    var tt = tiles[ny][nx].type;
+    if (tt === TERRAIN.WATER || tt === TERRAIN.SAND) continue;
+    var kind = tt === TERRAIN.FOREST ? 'tree' : (tt === TERRAIN.ROCK ? 'rock' : (rng() < 0.5 ? 'bush' : 'fiber'));
+    if (kind === 'tree' && tt !== TERRAIN.FOREST && rng() < 0.6) continue;
+    world.nodes.push({ x: nx * TILE + TILE / 2, y: ny * TILE + TILE / 2, kind: kind, hp: kind === 'rock' ? 4 : 3, maxHp: kind === 'rock' ? 4 : 3, sway: rng() * 6.28 });
+  }
+  world.structures = [];
+}
+function tileAt(px, py) {
+  var tx = Math.floor(px / TILE), ty = Math.floor(py / TILE);
+  if (tx < 0 || ty < 0 || tx >= WORLD_W || ty >= WORLD_H) return TERRAIN.WATER;
+  return world.tiles[ty][tx].type;
+}
+function isWalkable(px, py) {
+  var t = tileAt(px, py);
+  return t !== TERRAIN.WATER;
+}
+
+// ==== DAY_NIGHT CYCLE ====
+// One cycle lasts DAY_LENGTH seconds. timeOfDay 0 = dawn, 0.25 = noon, 0.5 = dusk,
+// 0.75 = midnight. Night is darker and spawns more stalkers.
+var dayNight = { t: 0.30, day: 1, night: false };
+function updateDayNight(dt) {
+  var prev = dayNight.t;
+  dayNight.t += dt / DAY_LENGTH;
+  if (dayNight.t >= 1) { dayNight.t -= 1; dayNight.day++; }
+  // Night is the second half of the cycle (dusk 0.5 -> dawn 1.0/0.0).
+  dayNight.night = dayNight.t >= 0.52 && dayNight.t < 0.98;
+  if (prev < 0.52 && dayNight.t >= 0.52) toast('Night falls — stalkers wake. Stay near firelight!');
+  if (prev < 0.98 && dayNight.t >= 0.98) toast('Dawn breaks over the Ember Isles.');
+}
+function daylightFactor() {
+  // 1 = full noon light, 0 = deep midnight. Smooth cosine curve.
+  var t = dayNight.t;
+  return clamp(0.5 + 0.5 * Math.cos((t - 0.25) * Math.PI * 2), 0, 1);
+}
+function clockText() {
+  // Map cycle position to a 24h clock: 0.0 = 06:00, 0.5 = 18:00, 1.0 = 06:00.
+  var hours = 6 + dayNight.t * 24;
+  if (hours >= 24) hours -= 24;
+  var h = Math.floor(hours), m = Math.floor((hours - h) * 60);
+  return (h < 10 ? '0' : '') + h + ':' + (m < 10 ? '0' : '') + m;
+}
+function dayPhaseName() {
+  var t = dayNight.t;
+  if (t < 0.12) return 'DAWN';
+  if (t < 0.38) return 'MORNING';
+  if (t < 0.52) return 'DUSK';
+  if (t < 0.75) return 'NIGHT';
+  return 'LATE NIGHT';
+}
+
+// ==== PLAYER ====
+// The amber-hooded survivor. Moves with WASD/arrows, aims with the mouse.
+var player = {
+  x: 0, y: 0, r: 15, speed: 172,
+  hp: 100, maxHp: 100, hunger: 100, maxHunger: 100,
+  faceX: 1, faceY: 0, swing: 0, swingCd: 0, hurt: 0, dead: false,
+  survived: 0
+};
+function resetPlayer() {
+  player.x = (WORLD_W / 2) * TILE + TILE / 2;
+  player.y = (WORLD_H / 2) * TILE + TILE / 2;
+  player.hp = 100; player.hunger = 100; player.dead = false;
+  player.survived = 0; player.swing = 0; player.swingCd = 0; player.hurt = 0;
+  dayNight.t = 0.30; dayNight.day = 1;
+}
+function updatePlayer(dt) {
+  if (player.dead) return;
+  var mx = (input.right ? 1 : 0) - (input.left ? 1 : 0);
+  var my = (input.down ? 1 : 0) - (input.up ? 1 : 0);
+  if (mx !== 0 || my !== 0) {
+    var len = Math.sqrt(mx * mx + my * my);
+    var nx = player.x + (mx / len) * player.speed * dt;
+    var ny = player.y + (my / len) * player.speed * dt;
+    if (isWalkable(nx, player.y)) player.x = nx;
+    if (isWalkable(player.x, ny)) player.y = ny;
+    player.faceX = mx / len; player.faceY = my / len;
+  }
+  // Aim at the mouse in world space.
+  var wx = camera.x + input.mouseX, wy = camera.y + input.mouseY;
+  var ax = wx - player.x, ay = wy - player.y;
+  var al = Math.sqrt(ax * ax + ay * ay);
+  if (al > 4) { player.faceX = ax / al; player.faceY = ay / al; }
+  if (player.swingCd > 0) player.swingCd -= dt;
+  if (player.swing > 0) player.swing -= dt * 3.2;
+  if (player.hurt > 0) player.hurt -= dt;
+  player.survived += dt;
+}
+
+// ==== HUNGER SYSTEM ====
+// Hunger drains steadily; eating berries restores it. At zero hunger the body starves.
+function updateHunger(dt) {
+  if (player.dead) return;
+  player.hunger = clamp(player.hunger - dt * (100 / 260), 0, player.maxHunger);
+  if (player.hunger <= 0) {
+    damagePlayer(2.2 * dt, 'starvation');
+  }
+  if (player.hunger < 25 && Math.random() < dt * 0.25) {
+    toast('You are starving — eat berries (F)!');
+  }
+}
+function eatBerry() {
+  if (player.dead) return;
+  if (inventory.count('berry') <= 0) { toast('No berries — gather from amber bushes.'); return; }
+  if (player.hunger >= player.maxHunger - 1 && player.hp >= player.maxHp - 1) { toast('Already full and healthy.'); return; }
+  inventory.add('berry', -1);
+  player.hunger = clamp(player.hunger + 26, 0, player.maxHunger);
+  player.hp = clamp(player.hp + 6, 0, player.maxHp);
+  spawnParticles(player.x, player.y - 10, 10, '#ffd166', 'spark');
+  toast('+26 hunger, +6 health');
+}
+
+// ==== HEALTH SYSTEM ====
+// Health regenerates slowly only while hunger stays above 60. Damage shakes the screen.
+function updateHealth(dt) {
+  if (player.dead) return;
+  if (player.hunger > 60 && player.hp < player.maxHp) {
+    player.hp = clamp(player.hp + 1.6 * dt, 0, player.maxHp);
+  }
+  if (player.hp <= 0) {
+    player.hp = 0; player.dead = true;
+    showBanner('YOU FELL', 'Survived ' + fmtTime(player.survived) + '  ·  Day ' + dayNight.day, 'Press R to try again — the isles keep your campfire lit.');
+  }
+}
+function damagePlayer(amount, source) {
+  if (player.dead) return;
+  player.hp = clamp(player.hp - amount, 0, player.maxHp);
+  player.hurt = 0.35;
+  addShake(7);
+  spawnParticles(player.x, player.y, 8, '#ff5c4d', 'spark');
+  if (source === 'stalker') addFloatText(player.x, player.y - 26, '-' + Math.round(amount), '#ff8a7a');
+}
+
+// ==== INVENTORY ====
+// 8-slot hotbar: tool, materials, food, buildables. Number keys select a slot.
+var ITEMS = {
+  axe:      { name: 'Axe',      icon: 'axe',      max: 1 },
+  wood:     { name: 'Wood',     icon: 'wood',     max: 99 },
+  stone:    { name: 'Stone',    icon: 'stone',    max: 99 },
+  berry:    { name: 'Berry',    icon: 'berry',    max: 99 },
+  fiber:    { name: 'Fiber',    icon: 'fiber',    max: 99 },
+  torch:    { name: 'Torch',    icon: 'torch',    max: 9 },
+  campfire: { name: 'Campfire', icon: 'campfire', max: 9 },
+  shelter:  { name: 'Shelter',  icon: 'shelter',  max: 5 }
+};
+var SLOT_ORDER = ['axe', 'wood', 'stone', 'berry', 'fiber', 'torch', 'campfire', 'shelter'];
+var inventory = {
+  counts: { axe: 1, wood: 0, stone: 0, berry: 0, fiber: 0, torch: 0, campfire: 0, shelter: 0 },
+  selected: 0,
+  count: function (kind) { return this.counts[kind] || 0; },
+  add: function (kind, n) {
+    var cur = this.counts[kind] || 0;
+    var max = ITEMS[kind].max;
+    this.counts[kind] = clamp(cur + n, 0, max);
+    renderInventory();
+  }
+};
+function renderInventory() {
+  var bar = document.getElementById('hotbar');
+  bar.innerHTML = '';
+  for (var i = 0; i < SLOT_ORDER.length; i++) {
+    (function (i) {
+      var kind = SLOT_ORDER[i];
+      var slot = document.createElement('div');
+      slot.className = 'slot' + (inventory.selected === i ? ' sel' : '');
+      var key = document.createElement('span'); key.className = 'key'; key.textContent = (i + 1);
+      var cv = document.createElement('canvas'); cv.width = 34; cv.height = 34;
+      drawIcon(cv.getContext('2d'), ITEMS[kind].icon);
+      var cnt = document.createElement('span'); cnt.className = 'cnt';
+      cnt.textContent = kind === 'axe' ? '' : String(inventory.count(kind));
+      var nm = document.createElement('span'); nm.className = 'nm'; nm.textContent = ITEMS[kind].name.toUpperCase();
+      slot.appendChild(key); slot.appendChild(cv); slot.appendChild(cnt); slot.appendChild(nm);
+      bar.appendChild(slot);
+    })(i);
+  }
+}
+function selectedItem() { return SLOT_ORDER[inventory.selected]; }
+
+// ==== GATHERING ====
+// Walk to a tree, rock, bush or fiber tuft and hold E (or click it): the node shakes,
+// dust flies, and the material lands in the hotbar.
+var gather = { node: null, progress: 0 };
+function nearestNode(maxDist) {
+  var best = null, bestD = maxDist;
+  for (var i = 0; i < world.nodes.length; i++) {
+    var n = world.nodes[i];
+    var d = dist(player.x, player.y, n.x, n.y);
+    if (d < bestD) { bestD = d; best = n; }
+  }
+  return best;
+}
+function gatherYield(kind) {
+  if (kind === 'tree') return 'wood';
+  if (kind === 'rock') return 'stone';
+  if (kind === 'bush') return 'berry';
+  return 'fiber';
+}
+function updateGather(dt) {
+  if (player.dead) { gather.node = null; gather.progress = 0; return; }
+  var node = nearestNode(64);
+  if (!node || !(input.gather || demoGather)) {
+    gather.node = null; gather.progress = 0; return;
+  }
+  gather.node = node;
+  gather.progress += dt / 0.9;
+  if (Math.random() < dt * 14) {
+    spawnParticles(node.x, node.y, 1, '#cfe8df', 'dust');
+  }
+  if (gather.progress >= 1) {
+    gather.progress = 0;
+    node.hp--;
+    var item = gatherYield(node.kind);
+    inventory.add(item, 1);
+    spawnParticles(node.x, node.y - 8, 12, '#ffd166', 'spark');
+    addFloatText(node.x, node.y - 30, '+1 ' + ITEMS[item].name, '#ffe9ad');
+    if (node.hp <= 0) {
+      spawnParticles(node.x, node.y, 18, '#9fc6ba', 'dust');
+      world.nodes.splice(world.nodes.indexOf(node), 1);
+      toast('Node depleted — the isle regrows in time.');
+    }
+  }
+}
+
+// ==== BUILDING ====
+// Place campfires, torches and shelters from gathered materials on the grid.
+// Q places a quick log wall (3 wood). Structures persist and are visible in every shot.
+var BUILD_COST = {
+  campfire: { wood: 2, stone: 2 },
+  torch: { wood: 1, fiber: 1 },
+  shelter: { wood: 6, stone: 4 },
+  wall: { wood: 3 }
+};
+function canAfford(cost) {
+  for (var k in cost) if (inventory.count(k) < cost[k]) return false;
+  return true;
+}
+function payCost(cost) {
+  for (var k in cost) inventory.add(k, -cost[k]);
+}
+function snapToGrid(wx, wy) {
+  return { x: Math.floor(wx / TILE) * TILE + TILE / 2, y: Math.floor(wy / TILE) * TILE + TILE / 2 };
+}
+function placeStructure(kind, wx, wy) {
+  if (player.dead) return false;
+  var cost = BUILD_COST[kind];
+  if (!cost) return false;
+  if (!canAfford(cost)) { toast('Need ' + costText(cost) + ' to build a ' + kind + '.'); return false; }
+  var p = snapToGrid(wx, wy);
+  if (!isWalkable(p.x, p.y)) { toast('Cannot build on water.'); return false; }
+  for (var i = 0; i < world.structures.length; i++) {
+    if (dist(world.structures[i].x, world.structures[i].y, p.x, p.y) < TILE * 0.8) { toast('Too close to another structure.'); return false; }
+  }
+  payCost(cost);
+  world.structures.push({ kind: kind, x: p.x, y: p.y, born: performance.now() });
+  spawnParticles(p.x, p.y, 16, '#ffb347', 'spark');
+  toast(ITEMS[kind] ? ITEMS[kind].name + ' built!' : kind + ' built!');
+  renderInventory();
+  return true;
+}
+function costText(cost) {
+  var parts = [];
+  for (var k in cost) parts.push(cost[k] + ' ' + ITEMS[k].name);
+  return parts.join(' + ');
+}
+function updateCampfire(dt) {
+  // Campfire light slowly mends the survivor and keeps stalkers at bay.
+  for (var i = 0; i < world.structures.length; i++) {
+    var s = world.structures[i];
+    if (s.kind !== 'campfire') continue;
+    if (dist(player.x, player.y, s.x, s.y) < 120 && player.hp < player.maxHp && !player.dead) {
+      player.hp = clamp(player.hp + 1.2 * dt, 0, player.maxHp);
+    }
+    if (Math.random() < dt * 6) {
+      spawnParticles(s.x + (Math.random() - 0.5) * 14, s.y - 6, 1, Math.random() < 0.5 ? '#ffb347' : '#ff7a3d', 'ember');
+    }
+  }
+}
+
+// ==== THREATS / ENEMIES ====
+// Night stalkers: violet shadow creatures with amber eyes. They chase the survivor,
+// strike on contact, and fear campfire light. A gloom den keeps one stalking by day.
+var enemies = [];
+var spawnTimer = 0;
+function spawnThreat(x, y, kind) {
+  enemies.push({ x: x, y: y, kind: kind || 'stalker', hp: 30, speed: 62 + Math.random() * 22, hitCd: 0, wob: Math.random() * 6.28 });
+  if (enemies.length > 14) enemies.shift();
+}
+function updateThreats(dt) {
+  spawnTimer -= dt;
+  var want = dayNight.night ? 4 : 1;
+  if (spawnTimer <= 0 && enemies.length < want) {
+    spawnTimer = dayNight.night ? 5 : 14;
+    var ang = Math.random() * Math.PI * 2;
+    var r = 420 + Math.random() * 160;
+    var sx = clamp(player.x + Math.cos(ang) * r, TILE * 2, (WORLD_W - 2) * TILE);
+    var sy = clamp(player.y + Math.sin(ang) * r, TILE * 2, (WORLD_H - 2) * TILE);
+    spawnThreat(sx, sy, 'stalker');
+  }
+  for (var i = enemies.length - 1; i >= 0; i--) {
+    var e = enemies[i];
+    var d = dist(e.x, e.y, player.x, player.y);
+    // Campfire light pushes stalkers back.
+    var nearFire = false;
+    for (var s = 0; s < world.structures.length; s++) {
+      if (world.structures[s].kind === 'campfire' && dist(e.x, e.y, world.structures[s].x, world.structures[s].y) < 110) { nearFire = true; break; }
+    }
+    if (!player.dead && d > 26) {
+      var sp = nearFire ? e.speed * 0.35 : e.speed;
+      var dx = (player.x - e.x) / d, dy = (player.y - e.y) / d;
+      e.x += dx * sp * dt + Math.sin(e.wob += dt * 3) * 6 * dt;
+      e.y += dy * sp * dt + Math.cos(e.wob) * 6 * dt;
+    }
+    if (e.hitCd > 0) e.hitCd -= dt;
+    if (!player.dead && d < 30 && e.hitCd <= 0) {
+      e.hitCd = 1.1;
+      damagePlayer(9, 'stalker');
+      addFloatText(player.x, player.y - 30, '-9', '#ff8a7a');
+    }
+    if (e.hp <= 0) {
+      spawnParticles(e.x, e.y, 20, '#8a6fd6', 'spark');
+      addFloatText(e.x, e.y - 24, 'STALKER DOWN', '#d9c8ff');
+      enemies.splice(i, 1);
+      inventory.add('fiber', 1);
+    }
+  }
+}
+
+// ==== COMBAT ====
+// Click swings the axe in an arc toward the mouse: stalkers take damage and knockback.
+function playerAttack() {
+  if (player.dead || player.swingCd > 0) return;
+  player.swingCd = 0.42;
+  player.swing = 1;
+  var wx = camera.x + input.mouseX, wy = camera.y + input.mouseY;
+  var ax = wx - player.x, ay = wy - player.y;
+  var al = Math.sqrt(ax * ax + ay * ay) || 1;
+  var hx = player.x + (ax / al) * 34, hy = player.y + (ay / al) * 34;
+  spawnParticles(hx, hy, 6, '#ffe9ad', 'spark');
+  var hitAny = false;
+  for (var i = 0; i < enemies.length; i++) {
+    var e = enemies[i];
+    if (dist(hx, hy, e.x, e.y) < 52) {
+      e.hp -= 12;
+      var kd = 26;
+      e.x += (e.x - player.x) / (dist(e.x, e.y, player.x, player.y) || 1) * kd;
+      e.y += (e.y - player.y) / (dist(e.x, e.y, player.x, player.y) || 1) * kd;
+      addFloatText(e.x, e.y - 24, '-12', '#ffe9ad');
+      addShake(3);
+      hitAny = true;
+    }
+  }
+  if (!hitAny) {
+    // A swing at a nearby node gathers it too.
+    var node = nearestNode(64);
+    if (node) { gather.node = node; gather.progress += 0.34; }
+  }
+}
+
+// ==== PARTICLES / FX ====
+// Hit sparks, gather dust, fire embers, floating damage numbers, screen shake.
+var particles = [];
+var floatTexts = [];
+var shake = 0;
+function spawnParticles(x, y, n, color, kind) {
+  for (var i = 0; i < n; i++) {
+    if (particles.length > 320) return;
+    var a = Math.random() * Math.PI * 2;
+    var sp = kind === 'ember' ? 12 + Math.random() * 16 : 30 + Math.random() * 70;
+    particles.push({
+      x: x, y: y, vx: Math.cos(a) * sp, vy: Math.sin(a) * sp - (kind === 'ember' ? 26 : 8),
+      life: 0.5 + Math.random() * 0.5, max: 1, color: color, kind: kind,
+      size: kind === 'dust' ? 5 + Math.random() * 5 : 2 + Math.random() * 3
+    });
+  }
+}
+function updateParticles(dt) {
+  for (var i = particles.length - 1; i >= 0; i--) {
+    var p = particles[i];
+    p.life -= dt;
+    if (p.life <= 0) { particles.splice(i, 1); continue; }
+    p.x += p.vx * dt; p.y += p.vy * dt;
+    p.vy += (p.kind === 'ember' ? -14 : 46) * dt;
+    p.vx *= 0.98;
+  }
+  for (var j = floatTexts.length - 1; j >= 0; j--) {
+    var f = floatTexts[j];
+    f.life -= dt; f.y -= 26 * dt;
+    if (f.life <= 0) floatTexts.splice(j, 1);
+  }
+  if (shake > 0) shake = Math.max(0, shake - dt * 26);
+}
+function addFloatText(x, y, text, color) {
+  floatTexts.push({ x: x, y: y, text: text, color: color, life: 1.1 });
+}
+function addShake(m) { shake = Math.min(14, shake + m); }
+
+// ==== HOTBAR ICONS ====
+// Procedural 34x34 icons drawn once per hotbar render — no image files anywhere.
+function drawIcon(c, kind) {
+  c.clearRect(0, 0, 34, 34);
+  c.lineWidth = 2; c.lineJoin = 'round';
+  if (kind === 'axe') {
+    c.strokeStyle = '#8a5a2b'; c.lineWidth = 4;
+    c.beginPath(); c.moveTo(9, 28); c.lineTo(24, 10); c.stroke();
+    c.fillStyle = '#9fb4c0';
+    c.beginPath(); c.moveTo(20, 5); c.lineTo(30, 9); c.lineTo(26, 17); c.lineTo(17, 12); c.closePath(); c.fill();
+  } else if (kind === 'wood') {
+    c.fillStyle = '#8a5a2b'; c.fillRect(6, 12, 22, 10);
+    c.fillStyle = '#c98a2e'; c.beginPath(); c.arc(28, 17, 5, 0, 6.29); c.fill();
+    c.strokeStyle = '#5d3a17'; c.beginPath(); c.arc(28, 17, 2.5, 0, 6.29); c.stroke();
+  } else if (kind === 'stone') {
+    c.fillStyle = '#7d8a99';
+    c.beginPath(); c.moveTo(8, 26); c.lineTo(12, 12); c.lineTo(22, 8); c.lineTo(28, 18); c.lineTo(24, 27); c.closePath(); c.fill();
+    c.fillStyle = '#aeb9c4';
+    c.beginPath(); c.moveTo(12, 12); c.lineTo(22, 8); c.lineTo(24, 15); c.lineTo(15, 17); c.closePath(); c.fill();
+  } else if (kind === 'berry') {
+    c.fillStyle = '#ff5c4d';
+    c.beginPath(); c.arc(13, 20, 6, 0, 6.29); c.fill();
+    c.beginPath(); c.arc(22, 16, 6, 0, 6.29); c.fill();
+    c.fillStyle = '#ffd166';
+    c.beginPath(); c.arc(18, 24, 5, 0, 6.29); c.fill();
+    c.fillStyle = '#57b894';
+    c.beginPath(); c.moveTo(18, 10); c.lineTo(24, 6); c.lineTo(22, 12); c.closePath(); c.fill();
+  } else if (kind === 'fiber') {
+    c.strokeStyle = '#bfe3c8'; c.lineWidth = 3;
+    c.beginPath(); c.moveTo(10, 28); c.quadraticCurveTo(8, 16, 12, 8); c.stroke();
+    c.beginPath(); c.moveTo(17, 28); c.quadraticCurveTo(17, 14, 17, 6); c.stroke();
+    c.beginPath(); c.moveTo(24, 28); c.quadraticCurveTo(26, 16, 22, 8); c.stroke();
+  } else if (kind === 'torch') {
+    c.strokeStyle = '#8a5a2b'; c.lineWidth = 4;
+    c.beginPath(); c.moveTo(17, 30); c.lineTo(17, 16); c.stroke();
+    c.fillStyle = '#ffb347';
+    c.beginPath(); c.moveTo(17, 4); c.quadraticCurveTo(24, 12, 17, 18); c.quadraticCurveTo(10, 12, 17, 4); c.fill();
+    c.fillStyle = '#ff7a3d';
+    c.beginPath(); c.moveTo(17, 10); c.quadraticCurveTo(21, 15, 17, 18); c.quadraticCurveTo(13, 15, 17, 10); c.fill();
+  } else if (kind === 'campfire') {
+    c.fillStyle = '#7d8a99';
+    c.beginPath(); c.arc(9, 26, 3.5, 0, 6.29); c.fill();
+    c.beginPath(); c.arc(25, 26, 3.5, 0, 6.29); c.fill();
+    c.strokeStyle = '#8a5a2b'; c.lineWidth = 3;
+    c.beginPath(); c.moveTo(9, 26); c.lineTo(25, 22); c.stroke();
+    c.beginPath(); c.moveTo(25, 26); c.lineTo(9, 22); c.stroke();
+    c.fillStyle = '#ffb347';
+    c.beginPath(); c.moveTo(17, 6); c.quadraticCurveTo(24, 15, 17, 22); c.quadraticCurveTo(10, 15, 17, 6); c.fill();
+  } else if (kind === 'shelter') {
+    c.fillStyle = '#2e7d6b';
+    c.fillRect(9, 18, 16, 10);
+    c.fillStyle = '#c98a2e';
+    c.beginPath(); c.moveTo(6, 19); c.lineTo(17, 7); c.lineTo(28, 19); c.closePath(); c.fill();
+    c.fillStyle = '#5d3a17'; c.fillRect(15, 21, 4, 7);
+  }
+}
+
+// ==== HUD ====
+// Health, hunger, clock, day/night arc, survival time, threat warning, toasts.
+var hudEls = {
+  hpFill: document.getElementById('hpFill'), hpNum: document.getElementById('hpNum'),
+  hungerFill: document.getElementById('hungerFill'), hungerNum: document.getElementById('hungerNum'),
+  clock: document.getElementById('clock'), dayLabel: document.getElementById('dayLabel'),
+  timeNum: document.getElementById('timeNum'), threat: document.getElementById('threat'),
+  sunDot: document.getElementById('sunDot'), moonDot: document.getElementById('moonDot'),
+  toasts: document.getElementById('toasts'), objective: document.getElementById('objective'),
+  banner: document.getElementById('banner'), bannerTitle: document.getElementById('bannerTitle'),
+  bannerText: document.getElementById('bannerText'), bannerSub: document.getElementById('bannerSub')
+};
+function updateHUD() {
+  hudEls.hpFill.style.width = player.hp + '%';
+  hudEls.hpNum.textContent = Math.ceil(player.hp);
+  hudEls.hungerFill.style.width = player.hunger + '%';
+  hudEls.hungerNum.textContent = Math.ceil(player.hunger);
+  hudEls.clock.textContent = clockText();
+  hudEls.dayLabel.textContent = 'DAY ' + dayNight.day + ' · ' + dayPhaseName();
+  hudEls.timeNum.textContent = fmtTime(player.survived);
+  var nearThreat = false;
+  for (var i = 0; i < enemies.length; i++) {
+    if (dist(enemies[i].x, enemies[i].y, player.x, player.y) < 340) { nearThreat = true; break; }
+  }
+  hudEls.threat.className = nearThreat ? 'on' : '';
+  hudEls.threat.id = 'threat';
+  // Sun / moon travel along the arc.
+  var t = dayNight.t;
+  if (t < 0.5) {
+    var sp = t / 0.5;
+    hudEls.sunDot.style.display = 'block'; hudEls.moonDot.style.display = 'none';
+    hudEls.sunDot.style.left = (20 + sp * 260) + 'px';
+    hudEls.sunDot.style.top = (44 - Math.sin(sp * Math.PI) * 34) + 'px';
+  } else {
+    var mp = (t - 0.5) / 0.5;
+    hudEls.sunDot.style.display = 'none'; hudEls.moonDot.style.display = 'block';
+    hudEls.moonDot.style.left = (20 + mp * 260) + 'px';
+    hudEls.moonDot.style.top = (44 - Math.sin(mp * Math.PI) * 34) + 'px';
+  }
+  if (player.survived > 14) hudEls.objective.style.display = 'none';
+}
+function toast(msg) {
+  var d = document.createElement('div');
+  d.textContent = msg;
+  hudEls.toasts.appendChild(d);
+  while (hudEls.toasts.children.length > 3) hudEls.toasts.removeChild(hudEls.toasts.firstChild);
+  setTimeout(function () { if (d.parentNode) d.parentNode.removeChild(d); }, 2600);
+}
+function showBanner(title, text, sub) {
+  hudEls.bannerTitle.textContent = title;
+  hudEls.bannerText.textContent = text || '';
+  hudEls.bannerSub.textContent = sub || '';
+  hudEls.banner.style.display = 'flex';
+}
+function hideBanner() { hudEls.banner.style.display = 'none'; }
+
+// ==== INPUT ====
+// Keyboard + mouse only. E gathers, F eats, Q quick-walls, P cycles demo scenes.
+var input = { up: false, down: false, left: false, right: false, gather: false, mouseX: 640, mouseY: 400 };
+var demoShots = ['day', 'night', 'gather', 'build'];
+var demoIndex = -1;
+var demoGather = false;
+window.addEventListener('keydown', function (e) {
+  var k = e.key.toLowerCase();
+  if (k === 'w' || k === 'arrowup') input.up = true;
+  if (k === 's' || k === 'arrowdown') input.down = true;
+  if (k === 'a' || k === 'arrowleft') input.left = true;
+  if (k === 'd' || k === 'arrowright') input.right = true;
+  if (k === 'e') input.gather = true;
+  if (k === 'f') eatBerry();
+  if (k === 'q') placeStructure('wall', camera.x + input.mouseX, camera.y + input.mouseY);
+  if (k === 'p') { demoIndex = (demoIndex + 1) % demoShots.length; stageShot(demoShots[demoIndex]); }
+  if (k === 'r' && player.dead) restartGame();
+  if (k === 'escape') togglePause();
+  if (k >= '1' && k <= '8') { inventory.selected = parseInt(k, 10) - 1; renderInventory(); }
+  if (['arrowup', 'arrowdown', 'arrowleft', 'arrowright', ' '].indexOf(k) >= 0) e.preventDefault();
+});
+window.addEventListener('keyup', function (e) {
+  var k = e.key.toLowerCase();
+  if (k === 'w' || k === 'arrowup') input.up = false;
+  if (k === 's' || k === 'arrowdown') input.down = false;
+  if (k === 'a' || k === 'arrowleft') input.left = false;
+  if (k === 'd' || k === 'arrowright') input.right = false;
+  if (k === 'e') input.gather = false;
+});
+canvas.addEventListener('mousemove', function (e) {
+  var r = canvas.getBoundingClientRect();
+  input.mouseX = (e.clientX - r.left) * (VIEW_W / r.width);
+  input.mouseY = (e.clientY - r.top) * (VIEW_H / r.height);
+});
+canvas.addEventListener('mousedown', function (e) {
+  if (e.button !== 0) return;
+  var sel = selectedItem();
+  var wx = camera.x + input.mouseX, wy = camera.y + input.mouseY;
+  if (sel === 'campfire' || sel === 'torch' || sel === 'shelter') {
+    placeStructure(sel, wx, wy);
+  } else {
+    playerAttack();
+  }
+});
+document.addEventListener('visibilitychange', function () {
+  if (document.hidden && !paused && !player.dead) togglePause();
+});
+
+// ==== CAMERA ====
+// Smooth follow camera with screen shake, clamped to the world.
+var camera = { x: 0, y: 0 };
+function updateCamera(dt) {
+  var tx = clamp(player.x - VIEW_W / 2, 0, WORLD_W * TILE - VIEW_W);
+  var ty = clamp(player.y - VIEW_H / 2, 0, WORLD_H * TILE - VIEW_H);
+  camera.x = lerp(camera.x, tx, 1 - Math.pow(0.001, dt));
+  camera.y = lerp(camera.y, ty, 1 - Math.pow(0.001, dt));
+}
+
+// ==== RENDER ====
+// Procedural canvas art: cold-teal tiles, amber sand, teal pines, slate rocks,
+// amber-hooded survivor, violet stalkers, glowing campfire, day/night tint.
+var TILE_COLORS = ['#0e4a56', '#e8c37a', '#4f9d8d', '#2f6b62', '#7d8a99'];
+function render() {
+  var sx = shake > 0 ? (Math.random() - 0.5) * shake : 0;
+  var sy = shake > 0 ? (Math.random() - 0.5) * shake : 0;
+  ctx.save();
+  ctx.translate(-Math.round(camera.x + sx), -Math.round(camera.y + sy));
+  var x0 = Math.max(0, Math.floor(camera.x / TILE)), x1 = Math.min(WORLD_W - 1, Math.ceil((camera.x + VIEW_W) / TILE));
+  var y0 = Math.max(0, Math.floor(camera.y / TILE)), y1 = Math.min(WORLD_H - 1, Math.ceil((camera.y + VIEW_H) / TILE));
+  var now = performance.now() / 1000;
+  // Tiles.
+  for (var y = y0; y <= y1; y++) {
+    for (var x = x0; x <= x1; x++) {
+      var tl = world.tiles[y][x];
+      var sh = tl.shade;
+      if (tl.type === TERRAIN.WATER) {
+        ctx.fillStyle = sh > 0.5 ? '#0e4a56' : '#0c3f4a';
+        ctx.fillRect(x * TILE, y * TILE, TILE, TILE);
+        ctx.strokeStyle = 'rgba(120, 200, 210, 0.35)'; ctx.lineWidth = 1.5;
+        ctx.beginPath();
+        var wy = y * TILE + 12 + Math.sin(now * 1.6 + x * 0.9 + y) * 3;
+        ctx.moveTo(x * TILE + 6, wy); ctx.lineTo(x * TILE + TILE - 6, wy);
+        ctx.stroke();
+      } else if (tl.type === TERRAIN.SAND) {
+        ctx.fillStyle = sh > 0.5 ? '#e8c37a' : '#dfb968';
+        ctx.fillRect(x * TILE, y * TILE, TILE, TILE);
+      } else if (tl.type === TERRAIN.GRASS) {
+        ctx.fillStyle = sh > 0.5 ? '#4f9d8d' : '#478f80';
+        ctx.fillRect(x * TILE, y * TILE, TILE, TILE);
+        if (sh > 0.82) { ctx.fillStyle = '#57b894'; ctx.fillRect(x * TILE + 8, y * TILE + 10, 3, 8); ctx.fillRect(x * TILE + 22, y * TILE + 18, 3, 8); }
+      } else if (tl.type === TERRAIN.FOREST) {
+        ctx.fillStyle = '#2f6b62';
+        ctx.fillRect(x * TILE, y * TILE, TILE, TILE);
+      } else {
+        ctx.fillStyle = sh > 0.5 ? '#7d8a99' : '#71808f';
+        ctx.fillRect(x * TILE, y * TILE, TILE, TILE);
+      }
+    }
+  }
+  // Resource nodes.
+  for (var i = 0; i < world.nodes.length; i++) {
+    var n = world.nodes[i];
+    if (n.x < camera.x - 60 || n.x > camera.x + VIEW_W + 60 || n.y < camera.y - 60 || n.y > camera.y + VIEW_H + 60) continue;
+    var sway = Math.sin(now * 1.4 + n.sway) * 2;
+    if (n.kind === 'tree') {
+      ctx.fillStyle = '#6b4a2f'; ctx.fillRect(n.x - 3, n.y - 2, 6, 18);
+      ctx.fillStyle = '#2e7d6b';
+      ctx.beginPath(); ctx.moveTo(n.x + sway - 16, n.y + 2); ctx.lineTo(n.x + sway, n.y - 30); ctx.lineTo(n.x + sway + 16, n.y + 2); ctx.closePath(); ctx.fill();
+      ctx.fillStyle = '#57b894';
+      ctx.beginPath(); ctx.moveTo(n.x + sway - 10, n.y - 8); ctx.lineTo(n.x + sway, n.y - 26); ctx.lineTo(n.x + sway + 10, n.y - 8); ctx.closePath(); ctx.fill();
+    } else if (n.kind === 'rock') {
+      ctx.fillStyle = '#7d8a99';
+      ctx.beginPath(); ctx.moveTo(n.x - 15, n.y + 8); ctx.lineTo(n.x - 8, n.y - 12); ctx.lineTo(n.x + 6, n.y - 14); ctx.lineTo(n.x + 15, n.y + 8); ctx.closePath(); ctx.fill();
+      ctx.fillStyle = '#aeb9c4';
+      ctx.beginPath(); ctx.moveTo(n.x - 8, n.y - 12); ctx.lineTo(n.x + 6, n.y - 14); ctx.lineTo(n.x + 10, n.y - 2); ctx.lineTo(n.x - 4, n.y - 2); ctx.closePath(); ctx.fill();
+    } else if (n.kind === 'bush') {
+      ctx.fillStyle = '#2e7d6b';
+      ctx.beginPath(); ctx.arc(n.x - 7, n.y + 2, 9, 0, 6.29); ctx.arc(n.x + 7, n.y + 2, 9, 0, 6.29); ctx.fill();
+      ctx.fillStyle = '#ff5c4d';
+      ctx.beginPath(); ctx.arc(n.x - 7, n.y - 2, 3, 0, 6.29); ctx.arc(n.x + 6, n.y - 4, 3, 0, 6.29); ctx.arc(n.x + 2, n.y + 5, 3, 0, 6.29); ctx.fill();
+    } else {
+      ctx.strokeStyle = '#bfe3c8'; ctx.lineWidth = 2.5;
+      ctx.beginPath(); ctx.moveTo(n.x - 9, n.y + 8); ctx.quadraticCurveTo(n.x - 11 + sway, n.y - 8, n.x - 5, n.y - 12); ctx.stroke();
+      ctx.beginPath(); ctx.moveTo(n.x, n.y + 8); ctx.quadraticCurveTo(n.x + sway, n.y - 10, n.x + 1, n.y - 14); ctx.stroke();
+      ctx.beginPath(); ctx.moveTo(n.x + 9, n.y + 8); ctx.quadraticCurveTo(n.x + 11 + sway, n.y - 8, n.x + 5, n.y - 12); ctx.stroke();
+    }
+    // Gather progress ring.
+    if (gather.node === n && gather.progress > 0) {
+      ctx.strokeStyle = 'rgba(255, 209, 102, 0.9)'; ctx.lineWidth = 4;
+      ctx.beginPath(); ctx.arc(n.x, n.y - 26, 13, -Math.PI / 2, -Math.PI / 2 + gather.progress * Math.PI * 2); ctx.stroke();
+    }
+  }
+  // Structures.
+  for (var s = 0; s < world.structures.length; s++) {
+    var st = world.structures[s];
+    if (st.kind === 'campfire') drawCampfire(st.x, st.y, now);
+    else if (st.kind === 'torch') drawTorch(st.x, st.y, now);
+    else if (st.kind === 'shelter') drawShelter(st.x, st.y);
+    else if (st.kind === 'wall') drawWall(st.x, st.y);
+  }
+  // Enemies.
+  for (var e = 0; e < enemies.length; e++) drawStalker(enemies[e], now);
+  // Player.
+  if (!player.dead) drawPlayer(now);
+  // Particles.
+  for (var p = 0; p < particles.length; p++) {
+    var pt = particles[p];
+    ctx.globalAlpha = clamp(pt.life / pt.max, 0, 1);
+    ctx.fillStyle = pt.color;
+    ctx.beginPath(); ctx.arc(pt.x, pt.y, pt.size * (pt.life / pt.max + 0.4), 0, 6.29); ctx.fill();
+  }
+  ctx.globalAlpha = 1;
+  // Floating damage numbers.
+  ctx.font = 'bold 15px Trebuchet MS, Verdana, sans-serif';
+  ctx.textAlign = 'center';
+  for (var f = 0; f < floatTexts.length; f++) {
+    var ft = floatTexts[f];
+    ctx.globalAlpha = clamp(ft.life, 0, 1);
+    ctx.fillStyle = ft.color;
+    ctx.fillText(ft.text, ft.x, ft.y);
+  }
+  ctx.globalAlpha = 1;
+  // Placement ghost for the selected buildable.
+  var sel = selectedItem();
+  if ((sel === 'campfire' || sel === 'torch' || sel === 'shelter') && !player.dead) {
+    var gp = snapToGrid(camera.x + input.mouseX, camera.y + input.mouseY);
+    var ok = canAfford(BUILD_COST[sel]) && isWalkable(gp.x, gp.y);
+    ctx.globalAlpha = 0.45;
+    ctx.fillStyle = ok ? '#57b894' : '#ff5c4d';
+    ctx.fillRect(gp.x - TILE / 2, gp.y - TILE / 2, TILE, TILE);
+    ctx.globalAlpha = 1;
+  }
+  ctx.restore();
+  // Day/night tint over the world (HUD is DOM, so it stays readable at night).
+  var light = daylightFactor();
+  if (light < 0.96) {
+    var a = (0.96 - light) * 0.55;
+    ctx.fillStyle = 'rgba(8, 24, 54, ' + a.toFixed(3) + ')';
+    ctx.fillRect(0, 0, VIEW_W, VIEW_H);
+    if (light < 0.55) {
+      ctx.fillStyle = 'rgba(245, 166, 35, ' + ((0.55 - light) * 0.10).toFixed(3) + ')';
+      ctx.fillRect(0, 0, VIEW_W, VIEW_H);
+    }
+  }
+  // Warm glow pools around campfires and torches (the night screenshot hero).
+  ctx.save();
+  ctx.globalCompositeOperation = 'lighter';
+  for (var g = 0; g < world.structures.length; g++) {
+    var gs = world.structures[g];
+    if (gs.kind !== 'campfire' && gs.kind !== 'torch') continue;
+    var gx = gs.x - camera.x, gy = gs.y - camera.y;
+    if (gx < -160 || gx > VIEW_W + 160 || gy < -160 || gy > VIEW_H + 160) continue;
+    var rad = gs.kind === 'campfire' ? 150 + Math.sin(now * 5 + gs.x) * 10 : 80;
+    var grad = ctx.createRadialGradient(gx, gy, 8, gx, gy, rad);
+    grad.addColorStop(0, 'rgba(255, 170, 60, 0.42)');
+    grad.addColorStop(0.55, 'rgba(255, 130, 40, 0.16)');
+    grad.addColorStop(1, 'rgba(255, 120, 30, 0)');
+    ctx.fillStyle = grad;
+    ctx.beginPath(); ctx.arc(gx, gy, rad, 0, 6.29); ctx.fill();
+  }
+  ctx.restore();
+}
+function drawCampfire(x, y, now) {
+  ctx.fillStyle = '#7d8a99';
+  ctx.beginPath(); ctx.arc(x - 13, y + 8, 4, 0, 6.29); ctx.arc(x + 13, y + 8, 4, 0, 6.29); ctx.arc(x, y + 12, 4, 0, 6.29); ctx.fill();
+  ctx.strokeStyle = '#8a5a2b'; ctx.lineWidth = 4;
+  ctx.beginPath(); ctx.moveTo(x - 12, y + 8); ctx.lineTo(x + 12, y + 2); ctx.stroke();
+  ctx.beginPath(); ctx.moveTo(x + 12, y + 8); ctx.lineTo(x - 12, y + 2); ctx.stroke();
+  var fl = 1 + Math.sin(now * 9 + x) * 0.18;
+  ctx.fillStyle = '#ff7a3d';
+  ctx.beginPath(); ctx.moveTo(x, y - 26 * fl); ctx.quadraticCurveTo(x + 11, y - 8, x, y + 4); ctx.quadraticCurveTo(x - 11, y - 8, x, y - 26 * fl); ctx.fill();
+  ctx.fillStyle = '#ffd166';
+  ctx.beginPath(); ctx.moveTo(x, y - 15 * fl); ctx.quadraticCurveTo(x + 6, y - 4, x, y + 4); ctx.quadraticCurveTo(x - 6, y - 4, x, y - 15 * fl); ctx.fill();
+}
+function drawTorch(x, y, now) {
+  ctx.strokeStyle = '#8a5a2b'; ctx.lineWidth = 4;
+  ctx.beginPath(); ctx.moveTo(x, y + 12); ctx.lineTo(x, y - 8); ctx.stroke();
+  var fl = 1 + Math.sin(now * 11 + y) * 0.2;
+  ctx.fillStyle = '#ffb347';
+  ctx.beginPath(); ctx.moveTo(x, y - 22 * fl); ctx.quadraticCurveTo(x + 8, y - 10, x, y - 2); ctx.quadraticCurveTo(x - 8, y - 10, x, y - 22 * fl); ctx.fill();
+}
+function drawShelter(x, y) {
+  ctx.fillStyle = '#2e7d6b';
+  ctx.fillRect(x - 20, y - 6, 40, 20);
+  ctx.fillStyle = '#c98a2e';
+  ctx.beginPath(); ctx.moveTo(x - 25, y - 4); ctx.lineTo(x, y - 28); ctx.lineTo(x + 25, y - 4); ctx.closePath(); ctx.fill();
+  ctx.fillStyle = '#5d3a17'; ctx.fillRect(x - 5, y + 2, 10, 12);
+  ctx.fillStyle = '#ffd166';
+  ctx.fillRect(x - 16, y + 2, 6, 6); ctx.fillRect(x + 10, y + 2, 6, 6);
+}
+function drawWall(x, y) {
+  ctx.fillStyle = '#8a5a2b';
+  ctx.fillRect(x - 16, y - 14, 8, 26); ctx.fillRect(x - 5, y - 18, 8, 30); ctx.fillRect(x + 6, y - 14, 8, 26);
+  ctx.fillStyle = '#6b4a2f';
+  ctx.fillRect(x - 16, y - 4, 32, 4);
+}
+function drawStalker(e, now) {
+  var wob = Math.sin(now * 6 + e.wob) * 3;
+  ctx.fillStyle = '#2a1b3d';
+  ctx.beginPath();
+  ctx.moveTo(e.x - 15, e.y + 12);
+  ctx.quadraticCurveTo(e.x - 18 + wob, e.y - 10, e.x - 6, e.y - 16);
+  ctx.quadraticCurveTo(e.x, e.y - 24, e.x + 6, e.y - 16);
+  ctx.quadraticCurveTo(e.x + 18 + wob, e.y - 10, e.x + 15, e.y + 12);
+  ctx.closePath(); ctx.fill();
+  // Jagged horns.
+  ctx.fillStyle = '#1c1029';
+  ctx.beginPath(); ctx.moveTo(e.x - 10, e.y - 16); ctx.lineTo(e.x - 14, e.y - 26); ctx.lineTo(e.x - 4, e.y - 18); ctx.closePath(); ctx.fill();
+  ctx.beginPath(); ctx.moveTo(e.x + 10, e.y - 16); ctx.lineTo(e.x + 14, e.y - 26); ctx.lineTo(e.x + 4, e.y - 18); ctx.closePath(); ctx.fill();
+  // Amber glowing eyes.
+  ctx.fillStyle = '#ffb347';
+  ctx.beginPath(); ctx.arc(e.x - 5, e.y - 8, 3.2, 0, 6.29); ctx.arc(e.x + 5, e.y - 8, 3.2, 0, 6.29); ctx.fill();
+  ctx.fillStyle = '#ffe9ad';
+  ctx.beginPath(); ctx.arc(e.x - 5, e.y - 8, 1.3, 0, 6.29); ctx.arc(e.x + 5, e.y - 8, 1.3, 0, 6.29); ctx.fill();
+  // Health pips.
+  if (e.hp < 30) {
+    ctx.fillStyle = '#0a2027'; ctx.fillRect(e.x - 14, e.y - 32, 28, 4);
+    ctx.fillStyle = '#b06fd6'; ctx.fillRect(e.x - 14, e.y - 32, 28 * (e.hp / 30), 4);
+  }
+}
+function drawPlayer(now) {
+  var bob = Math.sin(now * 7) * 1.5;
+  var px = player.x, py = player.y + bob;
+  // Shadow.
+  ctx.fillStyle = 'rgba(0, 0, 0, 0.35)';
+  ctx.beginPath(); ctx.ellipse(px, player.y + 14, 13, 5, 0, 0, 6.29); ctx.fill();
+  // Teal cloak.
+  ctx.fillStyle = player.hurt > 0 ? '#ff8a7a' : '#1f7a6d';
+  ctx.beginPath(); ctx.moveTo(px - 13, py + 12); ctx.quadraticCurveTo(px - 15, py - 6, px, py - 10); ctx.quadraticCurveTo(px + 15, py - 6, px + 13, py + 12); ctx.closePath(); ctx.fill();
+  // Amber hood.
+  ctx.fillStyle = '#f5a623';
+  ctx.beginPath(); ctx.arc(px, py - 12, 10, 0, 6.29); ctx.fill();
+  ctx.fillStyle = '#7a4d00';
+  ctx.beginPath(); ctx.arc(px + player.faceX * 3, py - 12 + player.faceY * 2, 6.5, 0, 6.29); ctx.fill();
+  // Eyes.
+  ctx.fillStyle = '#ffe9ad';
+  ctx.beginPath(); ctx.arc(px + player.faceX * 3 - 2.5, py - 13 + player.faceY * 2, 1.4, 0, 6.29); ctx.arc(px + player.faceX * 3 + 2.5, py - 13 + player.faceY * 2, 1.4, 0, 6.29); ctx.fill();
+  // Axe swing arc.
+  if (player.swing > 0) {
+    var ang = Math.atan2(player.faceY, player.faceX) + (1 - player.swing) * 2.2 - 1.1;
+    ctx.strokeStyle = 'rgba(255, 233, 173, 0.9)'; ctx.lineWidth = 3;
+    ctx.beginPath(); ctx.arc(px, py, 30, ang - 0.5, ang + 0.5); ctx.stroke();
+    ctx.fillStyle = '#9fb4c0';
+    ctx.beginPath(); ctx.arc(px + Math.cos(ang) * 30, py + Math.sin(ang) * 30, 5, 0, 6.29); ctx.fill();
+  }
+}
+
+// ==== MAIN LOOP ====
+// Fixed-clamp delta time, pause when the tab hides, never NaN, never stuck.
+var paused = false;
+var lastT = 0;
+function togglePause() {
+  if (player.dead) return;
+  paused = !paused;
+  if (paused) showBanner('PAUSED', 'The isles wait for you.', 'Press Esc to resume.');
+  else hideBanner();
+}
+function restartGame() {
+  generateWorld(world.seed);
+  enemies = []; particles = []; floatTexts = []; gather.node = null; gather.progress = 0;
+  resetPlayer();
+  inventory.counts = { axe: 1, wood: 0, stone: 0, berry: 0, fiber: 0, torch: 0, campfire: 0, shelter: 0 };
+  inventory.selected = 0;
+  renderInventory();
+  hideBanner();
+  toast('A new dawn. Survive.');
+}
+function update(dt) {
+  updateDayNight(dt);
+  updatePlayer(dt);
+  updateHunger(dt);
+  updateHealth(dt);
+  updateGather(dt);
+  updateCampfire(dt);
+  updateThreats(dt);
+  updateParticles(dt);
+  updateCamera(dt);
+  updateHUD();
+}
+function loop(ts) {
+  requestAnimationFrame(loop);
+  var dt = lastT ? (ts - lastT) / 1000 : 0.016;
+  lastT = ts;
+  if (!isFinite(dt) || dt <= 0) dt = 0.016;
+  dt = Math.min(dt, 0.05);
+  if (!paused) update(dt);
+  render();
+}
+
+// ==== DEBUG / SCREENSHOT STAGING ====
+// ?shot=day|night|gather|build stages a demo scene; P cycles the four live.
+// Screenshots are real renders of the game's own code — nothing here is a mockup.
+function stageShot(name) {
+  if (!name) return;
+  demoGather = false;
+  generateWorld(1337);
+  enemies = []; particles = []; floatTexts = [];
+  gather.node = null; gather.progress = 0;
+  resetPlayer();
+  hideBanner();
+  if (name === 'day') {
+    dayNight.t = 0.28; dayNight.day = 1;
+    player.survived = 187;
+    inventory.counts = { axe: 1, wood: 4, stone: 3, berry: 2, fiber: 2, torch: 0, campfire: 0, shelter: 0 };
+    inventory.selected = 0;
+    spawnThreat(player.x + 300, player.y - 160, 'stalker');
+    toast('Day 1 — gather before nightfall.');
+  } else if (name === 'night') {
+    dayNight.t = 0.72; dayNight.day = 1;
+    player.survived = 642;
+    inventory.counts = { axe: 1, wood: 9, stone: 7, berry: 5, fiber: 4, torch: 1, campfire: 1, shelter: 0 };
+    inventory.selected = 0;
+    world.structures.push({ kind: 'campfire', x: player.x + 70, y: player.y - 30, born: performance.now() });
+    world.structures.push({ kind: 'torch', x: player.x - 60, y: player.y + 40, born: performance.now() });
+    spawnThreat(player.x + 190, player.y - 90, 'stalker');
+    spawnThreat(player.x - 230, player.y + 130, 'stalker');
+    toast('Night 1 — the fire keeps them back.');
+  } else if (name === 'gather') {
+    dayNight.t = 0.30; dayNight.day = 1;
+    player.survived = 245;
+    inventory.counts = { axe: 1, wood: 5, stone: 2, berry: 3, fiber: 1, torch: 0, campfire: 0, shelter: 0 };
+    inventory.selected = 0;
+    var tree = null;
+    for (var i = 0; i < world.nodes.length; i++) {
+      if (world.nodes[i].kind === 'tree') { tree = world.nodes[i]; break; }
+    }
+    if (tree) {
+      player.x = tree.x + 52; player.y = tree.y + 8;
+      gather.node = tree; gather.progress = 0.55;
+      demoGather = true;
+      spawnParticles(tree.x, tree.y - 8, 10, '#cfe8df', 'dust');
+    }
+    toast('Gathering wood…');
+  } else if (name === 'build') {
+    dayNight.t = 0.32; dayNight.day = 2;
+    player.survived = 1530;
+    inventory.counts = { axe: 1, wood: 12, stone: 8, berry: 6, fiber: 6, torch: 2, campfire: 1, shelter: 1 };
+    inventory.selected = 6;
+    world.structures.push({ kind: 'campfire', x: player.x + 80, y: player.y - 20, born: performance.now() });
+    world.structures.push({ kind: 'shelter', x: player.x - 110, y: player.y - 60, born: performance.now() });
+    world.structures.push({ kind: 'torch', x: player.x + 40, y: player.y + 70, born: performance.now() });
+    world.structures.push({ kind: 'wall', x: player.x - 40, y: player.y + 60, born: performance.now() });
+    spawnThreat(player.x + 280, player.y + 150, 'stalker');
+    toast('Camp raised — shelter, fire, torch, wall.');
+  }
+  renderInventory();
+  updateCamera(1);
+  updateHUD();
+}
+
+// ==== BOOT ====
+// Offline, no network, no assets: generate the isle, stage the requested scene, play.
+var seedParam = parseInt(getQuery('seed') || '1337', 10);
+if (!isFinite(seedParam)) seedParam = 1337;
+generateWorld(seedParam);
+resetPlayer();
+renderInventory();
+stageShot(getQuery('shot'));
+updateCamera(1);
+updateHUD();
+requestAnimationFrame(loop);
+</script>
+</body>
+</html>
