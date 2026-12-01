@@ -3,6 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="icon" href="data:,">
 <title>TEALFALL — Survive the Ember Isles</title>
 <style>
   /* ==== TEALFALL HUD STYLE ==== */
@@ -68,6 +69,17 @@
   #banner .sub { font-size: 13px; color: #9fc6ba; margin-top: 6px; }
   #hint { position: absolute; bottom: 12px; left: 12px; font-size: 11px; color: #9fc6ba; line-height: 1.6;
     text-shadow: 0 1px 2px #000; }
+  /* ==== TOUCH CONTROLS (phones/tablets only) ==== */
+  #touchUI { display: none; }
+  body.touch #touchUI { display: block; }
+  #stick { position: absolute; left: 18px; bottom: 86px; width: 124px; height: 124px; border-radius: 50%;
+    background: rgba(8, 30, 36, 0.5); border: 2px solid rgba(201, 138, 46, 0.7); touch-action: none; }
+  #stickKnob { position: absolute; left: 50%; top: 50%; width: 52px; height: 52px; border-radius: 50%;
+    background: rgba(255, 179, 71, 0.85); transform: translate(-50%, -50%); }
+  #touchBtns { position: absolute; right: 18px; bottom: 86px; display: flex; gap: 10px; }
+  #touchBtns button { width: 62px; height: 62px; border-radius: 50%; border: 2px solid #c98a2e;
+    background: rgba(8, 30, 36, 0.8); color: #ffd166; font-size: 26px; touch-action: none; }
+  #touchBtns button:active { background: rgba(255, 179, 71, 0.6); }
   #err { position: absolute; left: 0; bottom: 0; font-size: 10px; color: #f66; display: none; }
 </style>
 </head>
@@ -104,6 +116,16 @@
   <div id="hint">WASD / arrows — move &nbsp;·&nbsp; Mouse — aim &nbsp;·&nbsp; Click — use / attack<br>
     Hold E — gather &nbsp;·&nbsp; 1–8 — select &nbsp;·&nbsp; Q — quick wall &nbsp;·&nbsp; F — eat berry<br>
     P — demo scene &nbsp;·&nbsp; Esc — pause &nbsp;·&nbsp; R — restart</div>
+
+  <!-- ==== TOUCH CONTROLS (shown only on touch devices) ==== -->
+  <div id="touchUI">
+    <div id="stick"><div id="stickKnob"></div></div>
+    <div id="touchBtns">
+      <button id="btnAtk" aria-label="Attack">&#9876;</button>
+      <button id="btnGather" aria-label="Gather">&#9995;</button>
+      <button id="btnEat" aria-label="Eat berry">&#127817;</button>
+    </div>
+  </div>
 
   <div id="banner"><h1 id="bannerTitle">TEALFALL</h1><p id="bannerText"></p><p class="sub" id="bannerSub"></p></div>
   <div id="err"></div>
@@ -247,10 +269,12 @@ function clockText() {
   return (h < 10 ? '0' : '') + h + ':' + (m < 10 ? '0' : '') + m;
 }
 function dayPhaseName() {
+  // Boundaries match clockText: 0.0 = 06:00, 0.25 = 12:00, 0.5 = 18:00, 0.75 = 00:00.
   var t = dayNight.t;
-  if (t < 0.12) return 'DAWN';
-  if (t < 0.38) return 'MORNING';
-  if (t < 0.52) return 'DUSK';
+  if (t < 0.125) return 'DAWN';
+  if (t < 0.25) return 'MORNING';
+  if (t < 0.375) return 'AFTERNOON';
+  if (t < 0.5) return 'DUSK';
   if (t < 0.75) return 'NIGHT';
   return 'LATE NIGHT';
 }
@@ -268,6 +292,7 @@ function resetPlayer() {
   player.y = (WORLD_H / 2) * TILE + TILE / 2;
   player.hp = 100; player.hunger = 100; player.dead = false;
   player.survived = 0; player.swing = 0; player.swingCd = 0; player.hurt = 0;
+  starveAcc = 0;
   dayNight.t = 0.30; dayNight.day = 1;
 }
 function updatePlayer(dt) {
@@ -295,11 +320,17 @@ function updatePlayer(dt) {
 
 // ==== HUNGER SYSTEM ====
 // Hunger drains steadily; eating berries restores it. At zero hunger the body starves.
+var starveAcc = 0;
 function updateHunger(dt) {
   if (player.dead) return;
   player.hunger = clamp(player.hunger - dt * (100 / 260), 0, player.maxHunger);
   if (player.hunger <= 0) {
-    damagePlayer(2.2 * dt, 'starvation');
+    // Starvation ticks once per second, quietly: per-frame damage pinned
+    // the screen shake at max and flooded the particle pool.
+    starveAcc += dt;
+    if (starveAcc >= 1) { starveAcc = 0; damagePlayer(2.2, 'starvation', true); }
+  } else {
+    starveAcc = 0;
   }
   if (player.hunger < 25 && Math.random() < dt * 0.25) {
     toast('You are starving — eat berries (F)!');
@@ -318,23 +349,30 @@ function eatBerry() {
 
 // ==== HEALTH SYSTEM ====
 // Health regenerates slowly only while hunger stays above 60. Damage shakes the screen.
+function die() {
+  if (player.dead) return;
+  player.hp = 0; player.dead = true;
+  showBanner('YOU FELL', 'Survived ' + fmtTime(player.survived) + '  ·  Day ' + dayNight.day, 'Press R to try again — the isles keep your campfire lit.');
+}
 function updateHealth(dt) {
   if (player.dead) return;
+  // Death check FIRST: regen below must never revive a 0-hp survivor
+  // (a lethal hit sets hp to 0 in updateThreats, which runs after this).
+  if (player.hp <= 0) { die(); return; }
   if (player.hunger > 60 && player.hp < player.maxHp) {
     player.hp = clamp(player.hp + 1.6 * dt, 0, player.maxHp);
   }
-  if (player.hp <= 0) {
-    player.hp = 0; player.dead = true;
-    showBanner('YOU FELL', 'Survived ' + fmtTime(player.survived) + '  ·  Day ' + dayNight.day, 'Press R to try again — the isles keep your campfire lit.');
-  }
 }
-function damagePlayer(amount, source) {
+function damagePlayer(amount, source, quiet) {
   if (player.dead) return;
   player.hp = clamp(player.hp - amount, 0, player.maxHp);
-  player.hurt = 0.35;
-  addShake(7);
-  spawnParticles(player.x, player.y, 8, '#ff5c4d', 'spark');
+  player.hurt = quiet ? 0.2 : 0.35;
+  if (!quiet) {
+    addShake(7);
+    spawnParticles(player.x, player.y, 8, '#ff5c4d', 'spark');
+  }
   if (source === 'stalker') addFloatText(player.x, player.y - 26, '-' + Math.round(amount), '#ff8a7a');
+  if (player.hp <= 0) die();
 }
 
 // ==== INVENTORY ====
@@ -375,6 +413,7 @@ function renderInventory() {
       var cnt = document.createElement('span'); cnt.className = 'cnt';
       cnt.textContent = kind === 'axe' ? '' : String(inventory.count(kind));
       var nm = document.createElement('span'); nm.className = 'nm'; nm.textContent = ITEMS[kind].name.toUpperCase();
+      slot.addEventListener('click', function () { inventory.selected = i; renderInventory(); });
       slot.appendChild(key); slot.appendChild(cv); slot.appendChild(cnt); slot.appendChild(nm);
       bar.appendChild(slot);
     })(i);
@@ -459,7 +498,7 @@ function placeStructure(kind, wx, wy) {
   payCost(cost);
   world.structures.push({ kind: kind, x: p.x, y: p.y, born: performance.now() });
   spawnParticles(p.x, p.y, 16, '#ffb347', 'spark');
-  toast(ITEMS[kind] ? ITEMS[kind].name + ' built!' : kind + ' built!');
+  toast((ITEMS[kind] ? ITEMS[kind].name : 'Log wall') + ' built!');
   renderInventory();
   return true;
 }
@@ -682,7 +721,6 @@ function updateHUD() {
     if (dist(enemies[i].x, enemies[i].y, player.x, player.y) < 340) { nearThreat = true; break; }
   }
   hudEls.threat.className = nearThreat ? 'on' : '';
-  hudEls.threat.id = 'threat';
   // Sun / moon travel along the arc.
   var t = dayNight.t;
   if (t < 0.5) {
@@ -721,6 +759,12 @@ var demoIndex = -1;
 var demoGather = false;
 window.addEventListener('keydown', function (e) {
   var k = e.key.toLowerCase();
+  if (k === 'escape') { togglePause(); return; }
+  // While paused, no gameplay input may act (Q used to build through pause).
+  if (paused) {
+    if (['arrowup', 'arrowdown', 'arrowleft', 'arrowright', ' '].indexOf(k) >= 0) e.preventDefault();
+    return;
+  }
   if (k === 'w' || k === 'arrowup') input.up = true;
   if (k === 's' || k === 'arrowdown') input.down = true;
   if (k === 'a' || k === 'arrowleft') input.left = true;
@@ -730,7 +774,6 @@ window.addEventListener('keydown', function (e) {
   if (k === 'q') placeStructure('wall', camera.x + input.mouseX, camera.y + input.mouseY);
   if (k === 'p') { demoIndex = (demoIndex + 1) % demoShots.length; stageShot(demoShots[demoIndex]); }
   if (k === 'r' && player.dead) restartGame();
-  if (k === 'escape') togglePause();
   if (k >= '1' && k <= '8') { inventory.selected = parseInt(k, 10) - 1; renderInventory(); }
   if (['arrowup', 'arrowdown', 'arrowleft', 'arrowright', ' '].indexOf(k) >= 0) e.preventDefault();
 });
@@ -748,7 +791,7 @@ canvas.addEventListener('mousemove', function (e) {
   input.mouseY = (e.clientY - r.top) * (VIEW_H / r.height);
 });
 canvas.addEventListener('mousedown', function (e) {
-  if (e.button !== 0) return;
+  if (e.button !== 0 || paused) return;
   var sel = selectedItem();
   var wx = camera.x + input.mouseX, wy = camera.y + input.mouseY;
   if (sel === 'campfire' || sel === 'torch' || sel === 'shelter') {
@@ -760,6 +803,76 @@ canvas.addEventListener('mousedown', function (e) {
 document.addEventListener('visibilitychange', function () {
   if (document.hidden && !paused && !player.dead) togglePause();
 });
+
+// ==== TOUCH CONTROLS ====
+// Phones have no keyboard: a virtual stick moves, tapping the world
+// attacks/builds where tapped, HOLD gathers, the berry button eats.
+// Shown only on touch devices (body.touch); desktop play is unchanged.
+if ('ontouchstart' in window || navigator.maxTouchPoints > 0) {
+  document.body.classList.add('touch');
+  document.getElementById('hint').innerHTML = 'Left stick — move &nbsp;·&nbsp; Tap world — use / attack<br>Hold &#9995; — gather &nbsp;·&nbsp; &#127817; — eat berry &nbsp;·&nbsp; Tap a hotbar slot — select';
+}
+var stickEl = document.getElementById('stick');
+var knobEl = document.getElementById('stickKnob');
+var stickId = null;
+function stickVec(t) {
+  var r = stickEl.getBoundingClientRect();
+  var dx = (t.clientX - (r.left + r.width / 2)) / (r.width / 2);
+  var dy = (t.clientY - (r.top + r.height / 2)) / (r.height / 2);
+  var len = Math.sqrt(dx * dx + dy * dy);
+  if (len > 1) { dx /= len; dy /= len; len = 1; }
+  return { dx: dx, dy: dy };
+}
+function stickApply(v) {
+  input.left = v.dx < -0.3; input.right = v.dx > 0.3;
+  input.up = v.dy < -0.3; input.down = v.dy > 0.3;
+  knobEl.style.transform = 'translate(calc(-50% + ' + (v.dx * 34) + 'px), calc(-50% + ' + (v.dy * 34) + 'px))';
+}
+function stickEnd() {
+  stickId = null;
+  input.left = input.right = input.up = input.down = false;
+  knobEl.style.transform = 'translate(-50%, -50%)';
+}
+stickEl.addEventListener('touchstart', function (e) {
+  e.preventDefault();
+  var t = e.changedTouches[0];
+  stickId = t.identifier;
+  stickApply(stickVec(t));
+}, { passive: false });
+stickEl.addEventListener('touchmove', function (e) {
+  e.preventDefault();
+  for (var i = 0; i < e.changedTouches.length; i++) {
+    if (e.changedTouches[i].identifier === stickId) stickApply(stickVec(e.changedTouches[i]));
+  }
+}, { passive: false });
+stickEl.addEventListener('touchend', function (e) {
+  for (var i = 0; i < e.changedTouches.length; i++) {
+    if (e.changedTouches[i].identifier === stickId) stickEnd();
+  }
+});
+stickEl.addEventListener('touchcancel', stickEnd);
+function touchAction() {
+  // Same as a mouse click at the current aim point.
+  if (paused || player.dead) return;
+  var sel = selectedItem();
+  var wx = camera.x + input.mouseX, wy = camera.y + input.mouseY;
+  if (sel === 'campfire' || sel === 'torch' || sel === 'shelter') placeStructure(sel, wx, wy);
+  else playerAttack();
+}
+canvas.addEventListener('touchstart', function (e) {
+  e.preventDefault();
+  var t = e.changedTouches[0];
+  var r = canvas.getBoundingClientRect();
+  input.mouseX = (t.clientX - r.left) * (VIEW_W / r.width);
+  input.mouseY = (t.clientY - r.top) * (VIEW_H / r.height);
+  touchAction();
+}, { passive: false });
+document.getElementById('btnAtk').addEventListener('touchstart', function (e) { e.preventDefault(); touchAction(); }, { passive: false });
+var btnGatherEl = document.getElementById('btnGather');
+btnGatherEl.addEventListener('touchstart', function (e) { e.preventDefault(); input.gather = true; }, { passive: false });
+btnGatherEl.addEventListener('touchend', function () { input.gather = false; });
+btnGatherEl.addEventListener('touchcancel', function () { input.gather = false; });
+document.getElementById('btnEat').addEventListener('touchstart', function (e) { e.preventDefault(); if (!paused) eatBerry(); }, { passive: false });
 
 // ==== CAMERA ====
 // Smooth follow camera with screen shake, clamped to the world.
@@ -1013,6 +1126,7 @@ function togglePause() {
 function restartGame() {
   generateWorld(world.seed);
   enemies = []; particles = []; floatTexts = []; gather.node = null; gather.progress = 0;
+  demoGather = false; spawnTimer = 0;
   resetPlayer();
   inventory.counts = { axe: 1, wood: 0, stone: 0, berry: 0, fiber: 0, torch: 0, campfire: 0, shelter: 0 };
   inventory.selected = 0;
@@ -1046,7 +1160,7 @@ function loop(ts) {
 // ?shot=day|night|gather|build stages a demo scene; P cycles the four live.
 // Screenshots are real renders of the game's own code — nothing here is a mockup.
 function stageShot(name) {
-  if (!name) return;
+  if (!name || demoShots.indexOf(name) < 0) return;
   demoGather = false;
   generateWorld(1337);
   enemies = []; particles = []; floatTexts = [];
